@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>QCM CAN / CNA - STI2D SIN</title>
+
+<style>
+* { user-select: none; }
+input { user-select: text; }
+
+body {
+  font-family: Arial, sans-serif;
+  background: #f2f2f2;
+  margin: 20px;
+}
+
+h1, h2, h3 { text-align: center; }
+
+.quiz-image {
+  display: block;
+  margin: 15px auto;
+  max-width: 90%;
+  height: auto;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+}
+
+.bloc, .question, .resultat {
+  background: #fff;
+  padding: 14px;
+  border-radius: 8px;
+  margin-bottom: 15px;
+}
+
+.bloc { border-left: 5px solid #0074D9; }
+.question { border-left: 4px solid #555; }
+
+.btn {
+  padding: 10px 20px;
+  font-size: 16px;
+  border-radius: 8px;
+  border: none;
+  cursor: pointer;
+}
+
+.btn-valider { background: #28a745; color: #fff; }
+.btn-reset { background: #dc3545; color: #fff; }
+.btn-identite { background: #0074D9; color: #fff; }
+.btn-prof { background: #ff8800; color: #fff; }
+
+.bonne-reponse { color: #155724; font-weight: bold; }
+.mauvaise-reponse { color: #721c24; font-weight: bold; }
+
+footer {
+  margin-top: 30px;
+  text-align: center;
+  font-weight: bold;
+  color: #0074D9;
+}
+</style>
+</head>
+
+<body oncontextmenu="return false;">
+
+<h1>QCM – Convertisseurs CAN / CNA</h1>
+<h2>STI2D – Spécialité SIN</h2>
+
+<!-- ✅ IMAGE TECHNIQUE -->
+<img src="images/CAN.png" alt="Schéma" class="quiz-image">
+
+<!-- ================= IDENTIFICATION ================= -->
+<div class="bloc">
+<h3>Identification de l'élève</h3>
+
+<select id="select-eleve">
+<option value="">-- Sélectionner votre nom --</option>
+<option>ARFAOUI Adam</option>
+<option>BEN_AMAR Rayan</option>
+<option>BOUSLAH Iness</option>
+<option>CAMPAGNE Simon</option>
+<option>EBERLE Marie</option>
+<option>HANOTAUX Jean</option>
+<option>HUMILIER Etienne</option>
+<option>LEHN Axel</option>
+<option>LICHOLETOV Michael</option>
+<option>NOTTALE Louis</option>
+<option>OBERLE Alexandre</option>
+<option>TRENDEL Paul</option>
+</select>
+
+<br><br>
+<input type="password" id="input-code-eleve" placeholder="Code élève">
+<br><br>
+
+<button class="btn btn-identite" onclick="validerIdentite()">Valider mon identité</button>
+
+<hr>
+
+<h3>Accès professeur</h3>
+<input type="password" id="input-code-prof" placeholder="Code professeur">
+<br><br>
+<button class="btn btn-prof" onclick="autoriserProf()">Réinitialiser tous les QCM (prof)</button>
+
+<p id="etat-identite"></p>
+</div>
+
+<!-- ================= QCM ================= -->
+<form id="qcm-form" style="display:none;">
+<div id="questions-container"></div>
+
+<button type="button" class="btn btn-valider" id="btn-valider" onclick="corriger()">Valider mes réponses</button>
+<button type="reset" class="btn btn-reset">Réinitialiser</button>
+</form>
+
+<div id="resultat" class="resultat" style="display:none;"></div>
+
+<footer>
+Dr. A. BLORFAN – Lycée ORT – 2025/2026
+</footer>
+
+<script>
+/* ================= PROTECTIONS ================= */
+document.addEventListener("keydown", e => {
+  if (e.key === "F12" || (e.ctrlKey && ["c","u","s","p"].includes(e.key.toLowerCase())))
+    e.preventDefault();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) verrouiller();
+});
+window.addEventListener("blur", verrouiller);
+
+let verrouille = false;
+function verrouiller(){
+  if(!identiteValidee || verrouille) return;
+  verrouille = true;
+  document.getElementById("qcm-form").style.display = "none";
+  alert("⚠️ Changement de fenêtre détecté.\nQCM verrouillé.\nContactez le professeur.");
+}
+
+/* ================= GOOGLE SHEETS ================= */
+const WEB_APP_URL =
+"https://script.google.com/macros/s/AKfycbzIL7jTaq1ohGs478LJOihMUGrEgMMMW-eHd4961WHf7DY7wp4kG-OByGHsfUCtDLaN/exec";
+
+/* ================= CODES ================= */
+const PROF_CODE = "15101971";
+const ELEVE_CODES = {
+ "ARFAOUI Adam":"1001",
+ "BEN_AMAR Rayan":"1002",
+ "BOUSLAH Iness":"1003",
+ "CAMPAGNE Simon":"1004",
+ "EBERLE Marie":"1005",
+ "HANOTAUX Jean":"1006",
+ "HUMILIER Etienne":"1007",
+ "LEHN Axel":"1008",
+ "LICHOLETOV Michael":"1009",
+ "NOTTALE Louis":"1010",
+ "OBERLE Alexandre":"1011",
+ "TRENDEL Paul":"1012"
+};
+
+let CURRENT_STUDENT_NAME = "";
+let CURRENT_STUDENT_CODE = "";
+let CURRENT_KEY = "";
+let identiteValidee = false;
+
+/* ================= QUESTIONS ================= */
+const questions = [
+{question:"Un CNA à 5 bits produit une tension de sortie de 0,2 V pour le mot binaire 00001. Quelle est sa tension de pleine échelle ?",choix:["5,0 V","6,2 V","6,4 V","7,0 V"],bonnes:["6,2 V"],explication:"LSB = 0,2 V → 31 × 0,2 = 6,2 V"},
+{question:"Un CNA à 5 bits produit 5V pour le mot 10100. Que vaut la tension pour 11101 ?",choix:["6,25 V","7,25 V","8,50 V","9,00 V"],bonnes:["7,25 V"],explication:"Quantum = 5/20 = 0,25 V → 29 × 0,25"},
+{question:"Un CNA à 8 bits a une pleine échelle de 10V. Mot 10010110 ?",choix:["5,88 V","6,12 V","7,45 V","8,33 V"],bonnes:["5,88 V"],explication:"150 × (10/255)"},
+{question:"Un CNA à 10 bits (0–5V) reçoit 1100101101. Tension ?",choix:["3,97 V","4,25 V","4,52 V","4,75 V"],bonnes:["3,97 V"],explication:"813 × (5/1023)"},
+{question:"Valeur numérique max d’un CAN 10 bits ?",choix:["1023","1024","512","255"],bonnes:["1023"],explication:"2¹⁰ − 1"},
+{question:"Tension pleine échelle d’un CAN 0–5,12V ?",choix:["5,00 V","5,12 V","10 V","5,10 V"],bonnes:["5,12 V"],explication:"Valeur maximale"},
+{question:"Résolution d’un CAN 10 bits (0–5,12V) ?",choix:["5 mV","10 mV","20 mV","2,5 mV"],bonnes:["5 mV"],explication:"5,12 / 1023"},
+{question:"Résolution d’un CAN 8 bits (5V) ?",choix:["19,6 mV","10 mV","5 mV","2,5 mV"],bonnes:["19,6 mV"],explication:"5 / 255"},
+{question:"CAN 8 bits suffisant pour 10 mV ?",choix:["Oui","Non"],bonnes:["Non"],explication:"Résolution insuffisante"},
+{question:"Bits minimum pour 10 mV sur 4,5V ?",choix:["8","9","10","12"],bonnes:["9"],explication:"512 pas requis"},
+{question:"Valeur max CAN 16 bits ?",choix:["65535","65536","32768","1024"],bonnes:["65535"],explication:"2¹⁶ − 1"},
+{question:"Résolution CAN 16 bits (±20V) ?",choix:["0,61 mV","1,22 mV","2,44 mV","5 mV"],bonnes:["0,61 mV"],explication:"40 / 65535"}
+];
+
+/* ================= AFFICHAGE QUESTIONS ================= */
+const container = document.getElementById("questions-container");
+questions.forEach((q,i)=>{
+  const d = document.createElement("div");
+  d.className = "question";
+  d.innerHTML = `<h3>Question ${i+1}</h3><p>${q.question}</p>`;
+  q.choix.forEach(c=>{
+    d.innerHTML += `<label><input type="radio" name="q${i}" value="${c}"> ${c}</label><br>`;
+  });
+  d.innerHTML += `<div id="exp${i}" style="display:none;"></div>`;
+  container.appendChild(d);
+});
+
+/* ================= IDENTITÉ ================= */
+function validerIdentite(){
+  const nom = document.getElementById("select-eleve").value;
+  const code = document.getElementById("input-code-eleve").value;
+  const etat = document.getElementById("etat-identite");
+  const qcmForm = document.getElementById("qcm-form");
+  const key = "QCM_CAN__" + nom + "_" + code;
+
+  if(!nom || !code) return alert("Nom et code requis.");
+  if(ELEVE_CODES[nom] !== code) return alert("Identité incorrecte.");
+  if(localStorage.getItem(key)) return alert("QCM déjà validé.\nContactez le professeur.");
+
+  CURRENT_STUDENT_NAME = nom;
+  CURRENT_STUDENT_CODE = code;
+  CURRENT_KEY = key;
+  identiteValidee = true;
+
+  etat.innerHTML = "✅ Identité validée. Vous pouvez commencer.";
+  qcmForm.style.display = "block";
+}
+
+/* ================= CORRECTION ================= */
+function corriger(){
+  let score = 0;
+  questions.forEach((q,i)=>{
+    const r = document.querySelector(`input[name="q${i}"]:checked`);
+    const exp = document.getElementById("exp"+i);
+    exp.style.display = "block";
+    if(r && q.bonnes.includes(r.value)){
+      score++;
+      exp.innerHTML = "<span class='bonne-reponse'>✔ Bonne réponse</span><br>"+q.explication;
+    } else {
+      exp.innerHTML = "<span class='mauvaise-reponse'>✖ Mauvaise réponse</span><br><b>Bonne :</b> "+q.bonnes[0]+"<br>"+q.explication;
+    }
+  });
+
+  localStorage.setItem(CURRENT_KEY,"DONE");
+  document.getElementById("btn-valider").disabled = true;
+
+  document.getElementById("resultat").style.display = "block";
+  document.getElementById("resultat").innerHTML =
+    `<h3>Résultat</h3><p>Score : <b>${score}/${questions.length}</b></p>`;
+
+  fetch(WEB_APP_URL,{
+    method:"POST",
+    body:JSON.stringify({
+      nom: CURRENT_STUDENT_NAME,
+      code: CURRENT_STUDENT_CODE,
+      score: score,
+      nbQuestions: questions.length,
+      note20: (score/questions.length*20).toFixed(1),
+      date: new Date().toISOString(),
+      qcm: "QCM_CAN"
+    })
+  });
+}
+
+/* ================= PROF ================= */
+function autoriserProf(){
+  const codeProf = document.getElementById("input-code-prof").value;
+  if(codeProf === PROF_CODE){
+    localStorage.clear();
+    alert("Tous les QCM ont été réinitialisés.");
+    location.reload();
+  } else {
+    alert("Code professeur incorrect.");
+  }
+}
+</script>
+
+</body>
+</html>
